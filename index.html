@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#14532d">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Piliers">
   <title>Tableau des piliers</title>
   <link rel="manifest" href="manifest.webmanifest">
@@ -15,24 +15,19 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <header class="topbar">
-    <h1>Tableau des piliers</h1>
-    <button class="icon-btn" data-action="open-settings" aria-label="Réglages">⚙︎</button>
-  </header>
-
-  <main id="screen" aria-live="polite">
-    <p class="loading">Chargement…</p>
-  </main>
-
   <nav class="tabbar" aria-label="Écrans">
     <button data-action="tab" data-tab="today">Aujourd'hui</button>
     <button data-action="tab" data-tab="progress">Progression</button>
     <button data-action="tab" data-tab="sunday">Dimanche</button>
+    <button data-action="open-settings">Réglages</button>
   </nav>
 
+  <main id="screen">
+    <p class="empty">Ouverture de tes données…</p>
+  </main>
+
   <section id="settings" class="overlay" hidden></section>
-  <div id="modal-root"></div>
-  <div id="toast" class="toast" hidden></div>
+  <div id="toast" class="toast" role="status" hidden></div>
   <div id="update-banner" class="update-banner" hidden>
     Nouvelle version prête.
     <button data-action="apply-update">Recharger</button>

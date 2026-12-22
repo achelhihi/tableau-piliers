@@ -42,7 +42,8 @@ test('objectifs : seuls les opérateurs compatibles avec le type sont acceptés'
   assert.ok(validateObjective('time', { op: '<=', target: '7h30' }));
   assert.equal(validateObjective('number', { op: '>=', target: 10 }), null);
   assert.ok(validateObjective('number', { op: '>=', target: -1 }));
-  assert.ok(validateObjective('number', { op: '>=', target: 2.5 }));
+  assert.equal(validateObjective('number', { op: '<=', target: 12.5 }), null); // euros, kilos
+  assert.ok(validateObjective('number', { op: '>=', target: 2.555 }));
   assert.equal(validateObjective('scale', { op: '>=', target: 4 }), null);
   assert.ok(validateObjective('scale', { op: '>=', target: 6 }));
   assert.equal(validateObjective('scale', null), null); // observation
@@ -52,7 +53,9 @@ test('valeurs saisies : contrôle par type', () => {
   assert.ok(validateValue('bool', false));
   assert.ok(!validateValue('bool', 'oui'));
   assert.ok(validateValue('number', 0));
+  assert.ok(validateValue('number', 72.45));
   assert.ok(!validateValue('number', -3));
+  assert.ok(!validateValue('number', NaN));
   assert.ok(validateValue('time', '06:50'));
   assert.ok(!validateValue('time', '24:00'));
   assert.ok(validateValue('scale', 5));
@@ -75,13 +78,13 @@ test('recette 24 : Coucher ≤ 23:00 → 22:45 réussi, 00:30 manqué', () => {
   const coucher = { type: 'time', objective: { op: '<=', target: '23:00' } };
   assert.equal(evaluate(coucher, '22:45'), 'success');
   assert.equal(evaluate(coucher, '00:30'), 'fail');
-  assert.equal(formatObjective({ ...coucher }), '≤ 23:00');
+  assert.equal(formatObjective(coucher), 'au plus tard 23:00');
 });
 
 test('recette 25 : Sieste = Non, la valeur Non est réussie', () => {
   const sieste = { type: 'bool', objective: { op: '=', target: false } };
   assert.equal(evaluate(sieste, false), 'success');
-  assert.equal(formatObjective(sieste), '= Non');
+  assert.equal(formatObjective(sieste), 'Non');
 });
 
 test('historique des états : pause puis réactivation', () => {

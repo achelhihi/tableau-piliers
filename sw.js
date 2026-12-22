@@ -4,7 +4,7 @@
 // Il ne touche JAMAIS aux données (elles sont dans IndexedDB).
 // VERSION doit être identique à APP_VERSION (js/model.js) : un test le vérifie.
 // =============================================================
-const VERSION = '0.2.2';
+const VERSION = '2.0.0';
 const CACHE = `piliers-${VERSION}`;
 const SHELL = [
   './',
@@ -14,6 +14,15 @@ const SHELL = [
   './js/model.js',
   './js/backup.js',
   './js/db.js',
+  './js/catalog.js',
+  './js/stats.js',
+  './js/store.js',
+  './js/ui.js',
+  './js/charts.js',
+  './js/today.js',
+  './js/progress.js',
+  './js/sunday.js',
+  './js/settings.js',
   './manifest.webmanifest',
   './icons/icon-180.png',
   './icons/icon-192.png',

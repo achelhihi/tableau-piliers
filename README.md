@@ -4,9 +4,9 @@ Application web de suivi quotidien, organisée autour de 7 piliers.
 Installable sur iPhone (Safari → Partager → Sur l'écran d'accueil) et utilisable sur PC.
 
 - **Données locales** : tout est stocké dans le navigateur de l'appareil (IndexedDB). Rien n'est envoyé à un serveur.
-- **Non chiffré en V1** : les données et les exports ne sont pas chiffrés par l'application.
+- **Non chiffré** : les données et les exports ne sont pas chiffrés par l'application.
 - **Hors ligne** : fonctionne sans connexion après la première ouverture.
-- **Sauvegarde** : export / import d'un fichier JSON, copies de sécurité automatiques avant import ou restauration.
+- **Sauvegarde** : export / import d'un fichier JSON, copies de sécurité automatiques avant import, restauration, mise à jour des données, suppression ou réinitialisation.
 
 ## Développement
 

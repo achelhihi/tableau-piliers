@@ -4,10 +4,14 @@
 // =============================================================
 import {
   APP_VERSION, SCHEMA_VERSION, FORMAT_ID, DEFAULT_SETTINGS,
-  validateIndicator, validateValue, isValidDay, entryKey, currentState,
+  validateIndicator, validateValue, isValidDay, entryKey, currentState, weekStart,
 } from './model.js';
+import { migrate, validateCategory } from './catalog.js';
 
-// data = { indicators, entries, sundays, settings }
+// Champs du bilan du dimanche (tous facultatifs).
+export const REVIEW_FIELDS = ['helped', 'improve', 'win', 'difficulty', 'priority', 'decision', 'tzControl', 'tzReactions', 'tzCommitments', 'tzRepairs', 'tzPatience'];
+
+// data = { categories, indicators, entries, sundays, settings }
 export function buildExport(data, device = 'inconnu', nowIso = new Date().toISOString()) {
   return {
     format: FORMAT_ID,
@@ -16,6 +20,7 @@ export function buildExport(data, device = 'inconnu', nowIso = new Date().toISOS
     exportedAt: nowIso,
     device,
     data: {
+      categories: data.categories,
       indicators: data.indicators,
       entries: data.entries,
       sundays: data.sundays,
@@ -56,24 +61,34 @@ export function summarize(data) {
   };
 }
 
-// Vérifie un fichier importé. Ne modifie rien.
+// Vérifie un fichier importé, puis le convertit au format actuel s'il est plus ancien.
+// today : journée utilisée pour dater les indicateurs ajoutés par la conversion.
 // Retour : { ok: true, data, summary, exportedAt } ou { ok: false, errors: [...] }
-export function validateImport(obj) {
+export function validateImport(obj, today) {
   const errors = [];
   const fail = msg => { errors.push(msg); return { ok: false, errors }; };
 
   if (!obj || typeof obj !== 'object') return fail('Ce fichier n\'est pas un export du Tableau des piliers.');
   if (obj.format !== FORMAT_ID) return fail('Ce fichier n\'est pas un export du Tableau des piliers.');
-  if (!Number.isInteger(obj.schemaVersion)) return fail('Version du format absente.');
+  if (!Number.isInteger(obj.schemaVersion) || obj.schemaVersion < 1) return fail('Version du format absente.');
   if (obj.schemaVersion > SCHEMA_VERSION) {
     return fail(`Ce fichier vient d'une version plus récente de l'application (format ${obj.schemaVersion}). Mets l'application à jour avant de l'importer.`);
   }
   const d = obj.data;
   if (!d || typeof d !== 'object') return fail('Données absentes.');
-  for (const key of ['indicators', 'entries', 'sundays']) {
+  for (const key of ['indicators', 'entries', 'sundays', ...(obj.schemaVersion >= 2 ? ['categories'] : [])]) {
     if (!Array.isArray(d[key])) return fail(`Section « ${key} » absente ou mal formée.`);
   }
   if (!d.settings || typeof d.settings !== 'object') return fail('Réglages absents.');
+
+  // Sous-catégories (absentes des fichiers V1)
+  const categories = new Map();
+  for (const c of d.categories || []) {
+    const err = validateCategory(c);
+    if (err) errors.push(err);
+    else if (categories.has(c.id)) errors.push(`Sous-catégorie en double : ${c.id}.`);
+    else categories.set(c.id, c);
+  }
 
   // Indicateurs
   const ids = new Map();
@@ -82,8 +97,9 @@ export function validateImport(obj) {
     const err = validateIndicator(ind);
     const id = ind && typeof ind.id === 'string' ? ind.id : null;
     if (id && (ids.has(id) || invalidIds.has(id))) { errors.push(`Identifiant d'indicateur en double : ${id}.`); continue; }
-    if (err) { errors.push(err); if (id) invalidIds.add(id); }
-    else ids.set(id, ind);
+    if (err) { errors.push(err); if (id) invalidIds.add(id); continue; }
+    ids.set(id, ind);
+    if (ind.category != null && categories.get(ind.category)?.pillar !== ind.pillar) errors.push(`« ${ind.name} » : sous-catégorie inconnue.`);
   }
 
   // Saisies
@@ -102,7 +118,8 @@ export function validateImport(obj) {
 
   // Points du dimanche
   for (const s of d.sundays) {
-    if (!s || !isValidDay(s.week)) errors.push('Point du dimanche avec une semaine invalide.');
+    if (!s || !isValidDay(s.week) || weekStart(s.week) !== s.week) errors.push('Point du dimanche avec une semaine invalide.');
+    else if (REVIEW_FIELDS.some(f => s[f] !== undefined && typeof s[f] !== 'string')) errors.push(`Bilan mal formé pour la semaine du ${s.week}.`);
   }
 
   // Réglages
@@ -111,14 +128,18 @@ export function validateImport(obj) {
   if (!Number.isInteger(st.minDaysPerWeek) || st.minDaysPerWeek < 1 || st.minDaysPerWeek > 7) errors.push('Réglage « jours par semaine » invalide.');
   if (!Number.isInteger(st.weeksRequired) || st.weeksRequired < 1 || st.weeksRequired > 12) errors.push('Réglage « semaines requises » invalide.');
 
+  if (st.theme !== undefined && !['auto', 'light', 'dark'].includes(st.theme)) errors.push('Réglage « thème » invalide.');
+  if (st.collapsed !== undefined && !Array.isArray(st.collapsed)) errors.push('Réglage « sections repliées » invalide.');
+
   if (errors.length) return { ok: false, errors };
 
-  const data = {
+  const data = migrate({
+    ...(d.categories ? { categories: d.categories } : {}),
     indicators: d.indicators,
     entries: d.entries,
     sundays: d.sundays,
     settings: { ...DEFAULT_SETTINGS, ...st },
-  };
+  }, obj.schemaVersion, today);
   return { ok: true, data, summary: summarize(data), exportedAt: obj.exportedAt || null, device: obj.device || null };
 }
 

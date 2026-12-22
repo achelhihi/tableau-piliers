@@ -3,7 +3,8 @@
 // Les données ne quittent jamais l'appareil.
 // Données et copies de sécurité sont dans des espaces (stores) séparés.
 // =============================================================
-import { DEFAULT_SETTINGS, SCHEMA_VERSION, seedIndicators, journeeFor, entryKey } from './model.js';
+import { DEFAULT_SETTINGS, SCHEMA_VERSION, journeeFor, entryKey } from './model.js';
+import { freshData, migrate } from './catalog.js';
 import { summarize } from './backup.js';
 
 const DB_NAME = 'tableau-piliers';
@@ -59,7 +60,7 @@ async function getKV(k) {
   return row ? row.v : undefined;
 }
 
-async function putKV(k, v) {
+export async function putKV(k, v) {
   const db = await openDB();
   const tx = db.transaction('kv', 'readwrite');
   tx.objectStore('kv').put({ k, v });
@@ -74,26 +75,30 @@ export async function requestPersistence() {
   return false;
 }
 
-// Premier lancement : piliers, indicateurs de départ, réglages.
-export async function initIfEmpty() {
-  const meta = await getKV('meta');
-  if (meta) return false;
-  const db = await openDB();
-  const tx = db.transaction(['indicators', 'kv'], 'readwrite');
-  const today = journeeFor(new Date(), DEFAULT_SETTINGS.dayStartHour);
-  for (const ind of seedIndicators(today)) tx.objectStore('indicators').put(ind);
-  tx.objectStore('kv').put({ k: 'settings', v: { ...DEFAULT_SETTINGS } });
-  tx.objectStore('kv').put({ k: 'meta', v: { schemaVersion: SCHEMA_VERSION, createdAt: new Date().toISOString() } });
-  await txDone(tx);
-  return true;
+function currentDay(settings) {
+  return journeeFor(new Date(), settings?.dayStartHour ?? DEFAULT_SETTINGS.dayStartHour);
+}
+
+// Premier lancement : données de départ. Données d'une ancienne version : copie de sécurité, puis conversion.
+export async function prepareData() {
+  const run = async () => {
+    const meta = await getKV('meta');
+    if (!meta) return replaceAll(freshData(currentDay()));
+    if (meta.schemaVersion >= SCHEMA_VERSION) return;
+    const data = await loadAll();
+    await createSnapshot('avant mise à jour', meta.schemaVersion);
+    await replaceAll(migrate(data, meta.schemaVersion, currentDay(data.settings)));
+  };
+  // Verrou : deux fenêtres ouvertes ensemble ne doivent pas convertir deux fois.
+  return navigator.locks ? navigator.locks.request('piliers-preparation', run) : run();
 }
 
 export async function loadAll() {
-  const [indicators, entries, sundays, settings] = await Promise.all([
-    getAll('indicators'), getAll('entries'), getAll('sundays'), getKV('settings'),
+  const [indicators, entries, sundays, settings, categories] = await Promise.all([
+    getAll('indicators'), getAll('entries'), getAll('sundays'), getKV('settings'), getKV('categories'),
   ]);
   indicators.sort((a, b) => a.order - b.order);
-  return { indicators, entries, sundays, settings: { ...DEFAULT_SETTINGS, ...(settings || {}) } };
+  return { categories: categories || [], indicators, entries, sundays, settings: { ...DEFAULT_SETTINGS, ...(settings || {}) } };
 }
 
 // value = null pour effacer la saisie (retour à « non renseigné »).
@@ -111,14 +116,10 @@ export async function setEntry(day, indicatorId, value) {
   return entry;
 }
 
-export async function saveSettings(settings) {
-  await putKV('settings', settings);
-}
-
-export async function putIndicator(ind) {
+export async function putIndicators(...inds) {
   const db = await openDB();
   const tx = db.transaction('indicators', 'readwrite');
-  tx.objectStore('indicators').put(ind);
+  for (const ind of inds) tx.objectStore('indicators').put(ind);
   return txDone(tx);
 }
 
@@ -140,7 +141,7 @@ export async function deleteIndicator(id) {
 export async function putSunday(s) {
   const db = await openDB();
   const tx = db.transaction('sundays', 'readwrite');
-  tx.objectStore('sundays').put({ ...s, updatedAt: new Date().toISOString() });
+  tx.objectStore('sundays').put(s);
   return txDone(tx);
 }
 
@@ -153,16 +154,19 @@ export async function replaceAll(data) {
   for (const e of data.entries) tx.objectStore('entries').put(e);
   for (const s of data.sundays) tx.objectStore('sundays').put(s);
   tx.objectStore('kv').put({ k: 'settings', v: data.settings });
+  tx.objectStore('kv').put({ k: 'categories', v: data.categories });
+  tx.objectStore('kv').put({ k: 'meta', v: { schemaVersion: SCHEMA_VERSION, updatedAt: new Date().toISOString() } });
   return txDone(tx);
 }
 
 // --- Copies de sécurité ---------------------------------------------------
-export async function createSnapshot(cause) {
+export async function createSnapshot(cause, schemaVersion = SCHEMA_VERSION) {
   const data = await loadAll();
   const snap = {
     id: `snap_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
     createdAt: new Date().toISOString(),
     cause,
+    schemaVersion,
     summary: summarize(data),
     data,
   };
@@ -191,7 +195,9 @@ export async function listSnapshots() {
 
 export async function getSnapshot(id) {
   const db = await openDB();
-  return promisify(db.transaction('snapshots').objectStore('snapshots').get(id));
+  const snap = await promisify(db.transaction('snapshots').objectStore('snapshots').get(id));
+  // Une copie faite avant une mise à jour est convertie à la lecture ; l'original reste intact.
+  return snap && { ...snap, data: migrate(snap.data, snap.schemaVersion || 1, currentDay(snap.data.settings)) };
 }
 
 // Restaure une copie. L'état actuel est d'abord copié : la restauration se défait toujours.
@@ -203,8 +209,8 @@ export async function restoreSnapshot(id) {
   await replaceAll(data);
 }
 
-// Remplace les données par un import validé, après une copie de sécurité.
-export async function importData(data) {
-  await createSnapshot('avant import');
+// Remplace toutes les données (import validé, réinitialisation), après une copie de sécurité.
+export async function replaceWithBackup(data, cause) {
+  await createSnapshot(cause);
   await replaceAll(data);
 }

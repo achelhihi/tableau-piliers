@@ -1,83 +1,39 @@
-# Point d'avancement — Tableau des piliers
+# Point d'avancement : Tableau des piliers
 
-**Date :** 21 décembre 2026 (fin de journée)
-**Version en ligne :** 0.2.2 — https://achelhihi.github.io/tableau-piliers/
-**Référence :** le cahier des charges final validé (V1).
-**Tests automatiques :** 24 / 24 réussis (`node --test tests/`).
+**Date :** 22 décembre 2026. **Version :** 2.0.0. **En ligne :** https://achelhihi.github.io/tableau-piliers/
 
-Règle suivie : une fonctionnalité n'est marquée « fonctionne » que si elle a été testée.
+Règle : rien n'est marqué « testé » sans l'avoir été.
 
----
+## Ce que fait la V2
 
-## 1. Ce qui fonctionne (testé)
+- **Aujourd'hui** : sept piliers, sous-catégories repliables, cinq prières séparées, durée de sommeil calculée, priorité de la semaine.
+- **Progression** : réussite et renseignement séparés, 7 / 30 / 90 jours, semaine, mois, comparaison à la période d'avant, comparaison des piliers, vue par pilier, détail par indicateur, observations.
+- **Dimanche** : bilan automatique, réflexion, Tazkiya sans score, critère de régularité, décision, priorité, bilans précédents.
+- **Réglages** : indicateurs et sous-catégories modifiables, export, import, copies de sécurité, heure de journée, critère, thème, taille du texte, réinitialisation.
 
-### Testé dans le navigateur, sur PC (serveur local, format téléphone)
-- Les 7 piliers sont toujours visibles ; ceux sans indicateur actif sont grisés « en attente » ('Aql, Nasl, Māl, Mission).
-- Les 7 indicateurs actifs de janvier : Fajr à l'heure, Dhuhr à la mosquée, Heure de lever, Sieste, Humeur, Heure de coucher, Téléphone hors de la chambre.
-- Saisie en un appui (Oui/Non, échelle 1–5, heure avec « Maintenant »), deuxième appui = effacer.
-- Badges ✔︎ réussi / ✘ manqué calculés selon l'objectif ; « Observation » pour les indicateurs sans objectif.
-- Enregistrement automatique ; les données restent après rechargement.
-- Navigation entre les jours, impossible d'aller dans le futur, bouton « Revenir à aujourd'hui ».
-- Export d'un fichier `tableau-piliers-AAAA-MM-JJ.json` ; date de dernière sauvegarde mise à jour.
-- Import : fichier illisible ou incohérent refusé sans rien modifier ; résumé fichier / appareil avant confirmation ; alerte si le fichier est plus ancien ; annulation possible.
-- Copie de sécurité automatique avant import et avant restauration ; restauration, puis annulation de la restauration ; 3 copies maximum.
-- Hors ligne : application rouverte, saisie et rechargée avec le serveur arrêté.
-- Mise à jour : bandeau « Nouvelle version prête. Recharger. », passage 0.2.0 → 0.2.1, données intactes.
+## Règles de calcul
 
-### Testé par les tests automatiques
-- Journée qui change à 4 h ; heures après minuit comptées après 23:59.
-- Objectifs et opérateurs par type ; validation des valeurs.
-- Historique des états (actif / en pause / archivé) : pause, réactivation, changements le même jour, chevauchements refusés.
-- Aller-retour export → import identique ; fichiers invalides refusés.
-- Version du service worker = version de l'application ; tous les fichiers mis en cache existent ; aucune adresse externe dans le code.
+- Renseignement = saisies faites ÷ attendues. Réussite = objectifs atteints ÷ saisies évaluées. Un jour vide n'est jamais un échec.
+- La journée en cours n'entre dans le renseignement qu'une fois finie.
+- Pause et archivage sont exclus de tout.
+- Hebdomadaire ou mensuel : une seule évaluation par période terminée. Les nombres s'additionnent, un seul Oui suffit.
+- Régularité : 5 jours réussis sur 7 pendant 3 semaines. Une semaine où les jours vides empêchent de conclure est ignorée.
+- Changer le type d'un indicateur qui a des saisies archive l'ancien et en crée un nouveau.
 
-### Testé sur la version en ligne (GitHub Pages)
-- L'application s'ouvre en version 0.2.2, la saisie s'enregistre.
-- Tous les fichiers sont servis en HTTPS.
-- 27 indicateurs fournis, dont 20 en pause.
+## Données
 
----
+- Format 2. Une base ou un fichier au format 1 est converti automatiquement, après une copie « avant mise à jour ».
+- La conversion est dans `js/catalog.js` (`migrateV1`), les calculs dans `js/stats.js`.
 
-## 2. Ce qui n'est pas encore vérifié
+## Testé le 22 décembre 2026
 
-- **iPhone : rien n'a encore été testé.** Installation depuis Safari, hors ligne, export via « Enregistrer dans Fichiers » : en attente du test de l'utilisateur.
-- **Hors ligne sur la version en ligne** : non vérifié. Le navigateur intégré utilisé pour les tests refuse le service worker sur un site extérieur (il fonctionnait en local avec le même code).
-- **PC Windows en conditions réelles** (Edge ou Chrome, sur l'adresse en ligne) : non testé.
-- **Champs de type « nombre »** : pas testés à l'écran (aucun indicateur de ce type n'est actif en janvier).
-- **Copie de sécurité « avant mise à jour »** prévue au cahier des charges : pas encore faite (inutile tant que le format des données ne change pas, mais à faire avant toute migration).
+- 46 tests automatiques (`node --test tests/`).
+- Dans le navigateur du PC, en format iPhone et PC : mise à jour réelle 0.2.2 → 2.0.0 avec 259 saisies conservées, saisie, gestion des indicateurs, graphiques, bilan, export, import V1 et V2, restauration, réinitialisation, hors ligne.
 
----
+## Pas encore testé
 
-## 3. Ce qui reste à faire
+- Sur un vrai iPhone : installation, sélecteur d'heure, export vers Fichiers, mode avion, mise à jour.
 
-### Tout de suite (utilisateur)
-Test sur iPhone, depuis Safari :
-1. Ouvrir l'adresse → Partager → Sur l'écran d'accueil → Ajouter.
-2. Ouvrir « Piliers » depuis l'écran d'accueil, renseigner 2 ou 3 indicateurs.
-3. Fermer, passer en mode avion, rouvrir : les saisies doivent être là.
-4. En mode avion : Réglages ⚙︎ → Exporter mes données → Enregistrer dans Fichiers.
-5. Signaler « OK » ou ce qui bloque (capture d'écran si besoin).
+## Publier une version
 
-Toujours saisir depuis l'icône de l'écran d'accueil : sur iPhone, ses données sont séparées de celles de Safari.
-
-### Étape 3 (développement, pas commencée)
-- **Gestion des indicateurs** dans les Réglages : ajouter, modifier (type verrouillé dès qu'il existe des données), objectif, mettre en pause, réactiver, archiver, supprimer (directe sans données, sinon archivage), avertissement au-delà de 8 actifs.
-- **Écran Progression** : grille des 7 derniers jours (✔︎ ✘ · —), taux sur 4 semaines (réussis ÷ jours suivis), courbes des indicateurs d'observation, reprises.
-- **Écran Dimanche** : bilan automatique de la semaine, champs « ce qui a aidé » / « ce qui a cassé », phase décidée par l'utilisateur, rappel de sauvegarde en orange au-delà de 7 jours.
-- **Critère de phase** (§ 2.7) : évaluation semaine par semaine, semaines complètes uniquement, 5 jours sur 7, 3 dernières semaines complètes validées ; message « non évaluable » s'il n'y a aucun indicateur de réussite actif.
-- Nouveau module `js/stats.js` avec tests unitaires (recettes 5–7, 19–22, 28, 29).
-- Réglages : heure de changement de journée et paramètres du critère.
-
-### Étape 4 (fin)
-- Copie de sécurité « avant mise à jour » lors d'une migration de données.
-- Recette complète (tests 1 à 29) sur iPhone et sur PC Windows.
-
----
-
-## 4. Pour reprendre
-
-- Code : ce dossier, et le dépôt GitHub public `tableau-piliers` (branche `main`).
-- Serveur local : `node tools/serve.mjs` → http://localhost:8765/
-- Tests : `node --test tests/`
-- Publier une nouvelle version : augmenter `APP_VERSION` dans `js/model.js` **et** `VERSION` dans `sw.js`, lancer les tests, committer, `git push`. GitHub Pages republie en 1 à 2 minutes.
-- Le dossier `cerveau` et le fichier de migration ne sont **pas** dans ce dépôt (privés, non publiés).
+Augmenter `APP_VERSION` (`js/model.js`) et `VERSION` (`sw.js`), ajouter tout nouveau fichier à la liste de `sw.js`, lancer les tests, committer, `git push`.

@@ -3,19 +3,19 @@
 // Aucune dépendance au navigateur : tout ici est testable avec Node.
 // =============================================================
 
-export const APP_VERSION = '0.2.2';
-export const SCHEMA_VERSION = 1;
+export const APP_VERSION = '2.0.0';
+export const SCHEMA_VERSION = 2;
 export const FORMAT_ID = 'tableau-piliers';
 
-// --- Les 7 piliers (fixes en V1) ------------------------------
+// --- Les 7 piliers (définitifs) ------------------------------
 export const PILLARS = [
-  { id: 'din',      name: 'Dīn',      label: 'La religion',               emoji: '🕌' },
-  { id: 'nafs',     name: 'Nafs',     label: 'La vie, le corps',          emoji: '💪' },
-  { id: 'aql',      name: "'Aql",     label: "L'intelligence, le savoir", emoji: '🧠' },
-  { id: 'nasl',     name: 'Nasl',     label: 'La famille, les relations', emoji: '👨‍👩‍👦' },
-  { id: 'mal',      name: 'Māl',      label: 'Les biens, l\'argent',      emoji: '💰' },
-  { id: 'tazkiya',  name: 'Tazkiya',  label: 'La maîtrise de soi',        emoji: '🔓' },
-  { id: 'mission',  name: 'Mission',  label: 'Être utile aux gens',       emoji: '🤲' },
+  { id: 'din',      name: 'Dīn',      label: 'La religion',               ar: 'دين' },
+  { id: 'nafs',     name: 'Nafs',     label: 'La vie, le corps',          ar: 'نفس' },
+  { id: 'aql',      name: "'Aql",     label: "L'intelligence, le savoir", ar: 'عقل' },
+  { id: 'nasl',     name: 'Nasl',     label: 'La famille, les relations', ar: 'نسل' },
+  { id: 'mal',      name: 'Māl',      label: 'Les biens, l\'argent',      ar: 'مال' },
+  { id: 'tazkiya',  name: 'Tazkiya',  label: 'La maîtrise de soi',        ar: 'تزكية' },
+  { id: 'mission',  name: 'Mission',  label: 'Être utile aux gens',       ar: 'رسالة' },
 ];
 export const PILLAR_IDS = PILLARS.map(p => p.id);
 
@@ -28,10 +28,17 @@ export const OPERATORS_BY_TYPE = {
   time:   ['<=', '>='],
   scale:  ['>=', '<=', '='],
 };
-export const OPERATOR_LABELS = { '>=': '≥', '<=': '≤', '=': '=' };
 export const STATES = ['active', 'paused', 'archived'];
 
-export const DEFAULT_SETTINGS = { dayStartHour: 4, minDaysPerWeek: 5, weeksRequired: 3, lastBackupAt: null };
+// Fréquence : 'daily' (chaque jour), 'weekly' (une fois par semaine), 'monthly' (par mois).
+// Absente (données V1) = 'daily'.
+export const FREQUENCIES = ['daily', 'weekly', 'monthly'];
+export const FREQUENCY_LABELS = { daily: 'Chaque jour', weekly: 'Par semaine', monthly: 'Par mois' };
+
+export const DEFAULT_SETTINGS = {
+  dayStartHour: 4, minDaysPerWeek: 5, weeksRequired: 3, lastBackupAt: null,
+  theme: 'auto', textSize: 'normal', collapsed: [],
+};
 
 // --- Dates : "journée" et semaines ----------------------------
 // Une journée est une chaîne 'AAAA-MM-JJ'. Elle change à dayStartHour (4 h par défaut) :
@@ -73,6 +80,16 @@ export function weekStart(day) {
   return toDayString(d);
 }
 
+// Semaine (lundi → dimanche) ou mois qui contient cette journée : [premier jour, dernier jour].
+export function periodBounds(frequency, day) {
+  if (frequency === 'weekly') { const s = weekStart(day); return [s, addDays(s, 6)]; }
+  if (frequency === 'monthly') {
+    const d = parseDay(day);
+    return [toDayString(new Date(d.getFullYear(), d.getMonth(), 1, 12)), toDayString(new Date(d.getFullYear(), d.getMonth() + 1, 0, 12))];
+  }
+  return [day, day];
+}
+
 const DAY_NAMES = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 const MONTH_NAMES = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 export function formatDayLong(day) {
@@ -94,6 +111,16 @@ export function timeToComparableMinutes(t, dayStartHour = 4) {
   return minutes;
 }
 
+export function minutesToTime(minutes) {
+  const m = ((Math.round(minutes) % 1440) + 1440) % 1440;
+  return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+}
+
+// Nombre ≥ 0, deux décimales au plus (euros, kilos).
+function isValidNumber(n) {
+  return Number.isFinite(n) && n >= 0 && Math.abs(n * 100 - Math.round(n * 100)) < 1e-6;
+}
+
 // --- Objectifs ---------------------------------------------------
 // objective = null (observation) ou { op: '>=' | '<=' | '=', target }
 
@@ -106,7 +133,7 @@ export function validateObjective(type, objective) {
   }
   switch (type) {
     case 'bool':   return typeof target === 'boolean' ? null : 'La valeur cible doit être Oui ou Non.';
-    case 'number': return Number.isInteger(target) && target >= 0 ? null : 'La valeur cible doit être un nombre entier ≥ 0.';
+    case 'number': return isValidNumber(target) ? null : 'La valeur cible doit être un nombre positif (2 décimales au plus).';
     case 'time':   return isValidTime(target) ? null : 'La valeur cible doit être une heure HH:MM.';
     case 'scale':  return Number.isInteger(target) && target >= 1 && target <= 5 ? null : 'La valeur cible doit être entre 1 et 5.';
     default:       return 'Type inconnu.';
@@ -116,7 +143,7 @@ export function validateObjective(type, objective) {
 export function validateValue(type, value) {
   switch (type) {
     case 'bool':   return typeof value === 'boolean';
-    case 'number': return Number.isInteger(value) && value >= 0;
+    case 'number': return isValidNumber(value);
     case 'time':   return isValidTime(value);
     case 'scale':  return Number.isInteger(value) && value >= 1 && value <= 5;
     default:       return false;
@@ -144,14 +171,28 @@ export function evaluate(indicator, value, dayStartHour = 4) {
 export function formatObjective(indicator) {
   const obj = indicator.objective;
   if (!obj) return 'Observation';
-  let target = obj.target;
-  if (indicator.type === 'bool') target = target ? 'Oui' : 'Non';
-  return `${OPERATOR_LABELS[obj.op]} ${target}`;
+  const freq = indicator.frequency || 'daily';
+  if (indicator.type === 'bool') {
+    if (freq === 'daily') return obj.target ? 'Oui' : 'Non';
+    const span = freq === 'weekly' ? 'semaine' : 'mois';
+    return obj.target ? `Oui, une fois par ${span}` : `Non, de ${freq === 'weekly' ? 'toute la semaine' : 'tout le mois'}`;
+  }
+  const words = indicator.type === 'time'
+    ? { '<=': 'au plus tard', '>=': 'au plus tôt' }
+    : { '>=': 'au moins', '<=': 'au plus', '=': 'exactement' };
+  const suffix = { daily: '', weekly: ' par semaine', monthly: ' par mois' }[freq];
+  return `${words[obj.op]} ${formatValue(indicator, obj.target)}${suffix}`;
+}
+
+export function formatNumber(n) {
+  return n.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
 }
 
 export function formatValue(indicator, value) {
   if (value === undefined || value === null) return '—';
   if (indicator.type === 'bool') return value ? 'Oui' : 'Non';
+  if (indicator.type === 'scale') return `${formatNumber(value)}/5`;
+  if (indicator.type === 'number') return formatNumber(value) + (indicator.unit ? `\u00a0${indicator.unit}` : '');
   return String(value);
 }
 
@@ -210,7 +251,7 @@ export function validateStates(states) {
   return null;
 }
 
-// --- Données de départ ----------------------------------------------
+// --- Données de départ de la V1 (la V2 les complète dans catalog.js) ----------------------------------------------
 let idCounter = 0;
 export function newId(prefix = 'ind') {
   idCounter += 1;
@@ -267,6 +308,8 @@ export function validateIndicator(ind) {
   if (!PILLAR_IDS.includes(ind.pillar)) return `Pilier inconnu : ${ind.pillar}.`;
   if (typeof ind.name !== 'string' || !ind.name.trim()) return 'Nom manquant.';
   if (!TYPES.includes(ind.type)) return `Type inconnu : ${ind.type}.`;
+  if (ind.frequency !== undefined && !FREQUENCIES.includes(ind.frequency)) return `« ${ind.name} » : fréquence inconnue.`;
+  if (ind.unit !== undefined && typeof ind.unit !== 'string') return `« ${ind.name} » : unité invalide.`;
   const objErr = validateObjective(ind.type, ind.objective);
   if (objErr) return `« ${ind.name} » : ${objErr}`;
   const stErr = validateStates(ind.states);
